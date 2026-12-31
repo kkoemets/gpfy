@@ -44,7 +44,9 @@ describe('coin requests', () => {
     it.each(['', '?coinFullName=', '?coinFullName=%20', '?other=1'])(
         'should answer 400 to a summary request without a coin: "%s"',
         async (query) => {
-            await request(await start()).get(`/bot/contract/summary${query}`).expect(400);
+            await request(await start())
+                .get(`/bot/contract/summary${query}`)
+                .expect(400);
             expect(findCoinSummary).not.toHaveBeenCalled();
         },
     );
