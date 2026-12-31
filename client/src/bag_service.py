@@ -1,12 +1,12 @@
 import re
-import urllib.request
 
+import aiohttp
 from telegram import Update
-from telegram._utils.types import JSONDict
 from telegram.ext import ContextTypes
 
 from botutil import extract_message_text
 from crypto_data_client import CryptoDataClient
+from json_types import JSONDict
 from user_service import UserService
 
 
@@ -28,7 +28,7 @@ class BagService:
 
         try:
             await self.crypto_data_client.get_coin_summary(coin_full_name)
-        except urllib.error.HTTPError:
+        except aiohttp.ClientResponseError:
             return 'Unknown coin ´{0}´ not added to the bag'.format(coin_full_name)
 
         self.user_service.add_to_bag(current_request_data, coin_full_name, amount)

@@ -2,9 +2,9 @@ import logging
 from typing import Optional, Dict
 
 from pymongo import MongoClient
-from telegram._utils.types import JSONDict
 
 from configuration import DB_HOST, DB_PORT, DB_USER, DB_PASSWORD
+from json_types import JSONDict
 
 logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', level=logging.INFO
@@ -19,7 +19,7 @@ USER_ID_KEY = 'id'
 
 class UserService:
     def __init__(self):
-        self.client = MongoClient('mongodb://%s:%s@%s:%s/' % (DB_USER, DB_PASSWORD, DB_HOST, DB_PORT))
+        self.client = MongoClient(host=DB_HOST, port=int(DB_PORT), username=DB_USER, password=DB_PASSWORD)
         self.db = self.client["bot"]
         self.users = self.db["users"]
 

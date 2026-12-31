@@ -4,7 +4,6 @@ from io import BytesIO
 from typing import Optional
 
 from telegram import Update
-from telegram._utils.types import JSONDict
 from telegram.ext import ContextTypes
 
 import bag_service
@@ -13,6 +12,7 @@ import user_service
 from botutil import extract_message_text
 from command_messages import render_start_message
 from command_registry import CommandRegistry, CommandSpec
+from json_types import JSONDict
 
 users = user_service.UserService()
 crypto_data = crypto_data_client.CryptoDataClient()

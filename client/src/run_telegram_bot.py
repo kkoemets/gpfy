@@ -1,9 +1,14 @@
 #!/usr/bin/env python
 # pylint: disable=C0116
+import logging
+
 from telegram.ext import Application, ApplicationBuilder, AIORateLimiter
 
 from configuration import TELEGRAM_TOKEN
 from configure_commands import configure_commands
+
+# httpx logs every request URL at INFO level, and Telegram URLs contain the bot token.
+logging.getLogger('httpx').setLevel(logging.WARNING)
 
 
 def main() -> None:
