@@ -10,8 +10,13 @@ services:
     ports:
       - "127.0.0.1:27017:27017"
     volumes:
-      # MongoDB 8 cannot open the MongoDB 4.0 files in ./client/data/db, see "MongoDB migration" in README.md
-      - ./client/data/db8:/data/db
+      # Must exist: created by docker/migrate-mongodb.sh, or by "mkdir -p client/data/db8" for a new installation.
+      # Otherwise MongoDB 8 would silently start empty next to MongoDB 4.0 data in ./client/data/db.
+      - type: bind
+        source: ./client/data/db8
+        target: /data/db
+        bind:
+          create_host_path: false
     environment:
       MONGO_INITDB_ROOT_USERNAME: $DB_USER
       MONGO_INITDB_ROOT_PASSWORD: $DB_PASSWORD

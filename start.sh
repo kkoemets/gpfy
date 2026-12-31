@@ -44,11 +44,14 @@ if [ ! -f "$DOCKER_COMPOSE_FILE" ]; then
   exit 1
 fi
 
-# MongoDB 8 starts with an empty database until the MongoDB 4.0 data has been migrated
-if [ -d client/data/db ] && [ ! -d client/data/db8 ]; then
-  echo "client/data/db holds MongoDB 4.0 data that has not been migrated yet."
-  echo "Stop the old containers and run: bash docker/migrate-mongodb.sh $DOCKER_COMPOSE_FILE"
-  exit 1
+# client/data/db8 only exists after a complete migration, see docker/migrate-mongodb.sh
+if [ ! -d client/data/db8 ]; then
+  if [ -d client/data/db ]; then
+    echo "client/data/db holds MongoDB 4.0 data that has not been migrated yet."
+    echo "Stop the old containers and run: bash docker/migrate-mongodb.sh $DOCKER_COMPOSE_FILE"
+    exit 1
+  fi
+  mkdir -p client/data/db8 || exit 1
 fi
 
 # List of container names
