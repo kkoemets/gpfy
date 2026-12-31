@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from aiohttp import web
+from aiohttp import ClientResponseError, web
 from aiohttp.test_utils import TestServer
 from pymongo import MongoClient
 
@@ -33,8 +33,9 @@ class CryptoDataClientTest(unittest.IsolatedAsyncioTestCase):
 
         async def summary(request):
             self.queries.append(dict(request.query))
-            if request.query['coinFullName'] == 'nope':
-                return web.json_response({'statusCode': 500}, status=500)
+            status = {'nope': 404, 'upstream-error': 500}.get(request.query['coinFullName'])
+            if status:
+                return web.json_response({'statusCode': status}, status=status)
             return web.json_response({'summaryText': 'ok'})
 
         app = web.Application()
@@ -60,6 +61,15 @@ class CryptoDataClientTest(unittest.IsolatedAsyncioTestCase):
         reply = await bags.add_coin({'id': 1}, Mock(args=['nope', '1']), Mock())
 
         self.assertIn('Unknown coin', reply)
+        users.add_to_bag.assert_not_called()
+
+    async def test_upstream_error_is_not_reported_as_an_unknown_coin(self):
+        users = Mock()
+        bags = BagService(users, crypto_data_client.CryptoDataClient())
+
+        with self.assertRaises(ClientResponseError):
+            await bags.add_coin({'id': 1}, Mock(args=['upstream-error', '1']), Mock())
+
         users.add_to_bag.assert_not_called()
 
 

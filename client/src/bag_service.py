@@ -28,7 +28,9 @@ class BagService:
 
         try:
             await self.crypto_data_client.get_coin_summary(coin_full_name)
-        except aiohttp.ClientResponseError:
+        except aiohttp.ClientResponseError as exc:
+            if exc.status != 404:
+                raise
             return 'Unknown coin ´{0}´ not added to the bag'.format(coin_full_name)
 
         self.user_service.add_to_bag(current_request_data, coin_full_name, amount)
