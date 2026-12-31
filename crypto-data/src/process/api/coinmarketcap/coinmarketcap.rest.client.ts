@@ -141,7 +141,7 @@ const findTrendingCoinsFromApi = async (): Promise<TrendingCoinData[]> => {
 };
 
 const getHtml = async (url: string, coinOfficialName?: string) => {
-    const fullUrl = !coinOfficialName ? `${url}` : `${url}/${coinOfficialName?.toLowerCase()}`;
+    const fullUrl = !coinOfficialName ? `${url}` : `${url}/${encodeURIComponent(coinOfficialName.toLowerCase())}`;
 
     log.info(`Fetching data from-${fullUrl}`);
 

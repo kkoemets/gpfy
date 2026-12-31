@@ -24,7 +24,7 @@ const getBrowser = async (): Promise<Browser> => {
             headless: true,
             args: ['--no-sandbox', "--proxy-server='direct://'", '--proxy-bypass-list=*'],
         });
-    } catch (e) {
+    } catch {
         return await puppeteerExtra.launch({
             headless: true,
             executablePath: '/usr/bin/chromium-browser',
@@ -40,7 +40,7 @@ export abstract class PuppeteerRestClient extends RestClient {
         width: 1000,
         height: 1200,
     };
-    private readonly timeout: number = 3000;
+    private readonly timeout: number = 10000;
     private readonly clip: ScreenshotClip;
 
     constructor({ screenshotPath, url, clip }: { screenshotPath: string; url: string; clip: ScreenshotClip }) {
@@ -65,19 +65,22 @@ export abstract class PuppeteerRestClient extends RestClient {
 
         const browser: Browser = await getBrowser();
 
-        const page = await browser.newPage();
-        await page.setViewport(this.viewport);
-        await page.setDefaultNavigationTimeout(120000);
+        try {
+            const page = await browser.newPage();
+            await page.setViewport(this.viewport);
+            page.setDefaultNavigationTimeout(120000);
 
-        await page.goto(this.url);
-        await page.waitForTimeout(this.timeout);
+            await page.goto(this.url);
+            await new Promise((resolve) => setTimeout(resolve, this.timeout));
 
-        logger.info('Creating new screenshot');
-        await page.screenshot({
-            path: this.screenshotPath,
-            clip: this.clip,
-        });
-        await browser.close();
+            logger.info('Creating new screenshot');
+            await page.screenshot({
+                path: this.screenshotPath as `${string}.png`,
+                clip: this.clip,
+            });
+        } finally {
+            await browser.close();
+        }
 
         return await this.createResponse();
     };

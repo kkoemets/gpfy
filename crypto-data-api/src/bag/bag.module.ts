@@ -13,7 +13,7 @@ import { LruCacheModule } from '../lru-cache-service/lru.cache.module';
 export class BagModule implements NestModule {
     configure(consumer: MiddlewareConsumer) {
         consumer.apply(QueryTrimMiddleware).forRoutes({
-            path: '*',
+            path: '{*path}',
             method: RequestMethod.ALL,
         });
     }
