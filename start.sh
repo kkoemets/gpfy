@@ -44,6 +44,13 @@ if [ ! -f "$DOCKER_COMPOSE_FILE" ]; then
   exit 1
 fi
 
+# Another Compose file would recreate the old containers and start a second bot with the same token
+if ! grep -q '^name: gpfy-prod$' "$DOCKER_COMPOSE_FILE" &&
+  [ -n "$(docker ps -aq --filter label=com.docker.compose.project=gpfy-prod)" ]; then
+  echo "The production stack exists on this machine. Run: bash start.sh docker-compose.prod.yaml"
+  exit 1
+fi
+
 # client/data/db8 only exists after a complete migration, see docker/migrate-mongodb.sh
 if [ ! -d client/data/db8 ]; then
   if [ -d client/data/db ]; then
