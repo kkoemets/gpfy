@@ -3,6 +3,7 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cron } from '@nestjs/schedule';
 import { LruCacheService } from '../lru-cache-service/lru.cache.service';
 import { findCoinSummaryFromCmc } from 'crypto-data';
+import { writeCache } from '../common/safe-cache';
 
 @Injectable()
 export class CronService {
@@ -22,14 +23,12 @@ export class CronService {
             return;
         }
 
-        (
-            await Promise.all(
-                leastRecentlyFetchedCoins.map(async ([key, value]) => ({
-                    key,
-                    summary: await findCoinSummaryFromCmc({ coinOfficialName: value.toString() }),
-                })),
-            )
-        ).map(({ key, summary }) => this.cacheManager.set(key, summary, 5 * 60));
+        await Promise.all(
+            leastRecentlyFetchedCoins.map(async ([key, value]) => {
+                const summary = await findCoinSummaryFromCmc({ coinOfficialName: value.toString() });
+                await writeCache(this.cacheManager, key.toString(), summary, 5 * 60);
+            }),
+        );
         this.logger.debug('Fetched coins');
     }
 }

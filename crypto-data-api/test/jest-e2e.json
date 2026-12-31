@@ -8,6 +8,10 @@
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
   "transform": {
-    "^.+\\.(t|j)s$": "ts-jest"
-  }
+    "^.+\\.ts$": "ts-jest",
+    "^.+\\.js$": "<rootDir>/dependency-transformer.js"
+  },
+  "transformIgnorePatterns": [
+    "/crypto-data-api/node_modules/"
+  ]
 }

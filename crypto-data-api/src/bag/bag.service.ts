@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { readCache, writeCache } from '../common/safe-cache';
 import { createBagSummaryTemplate } from '../common/summary';
 import { findCoinSummaryFromCmc } from 'crypto-data';
 import { LruCacheService } from '../lru-cache-service/lru.cache.service';
@@ -43,11 +44,13 @@ export class BagService {
                 coinOfficialName,
             });
 
-            this.cacheManager.set(cacheKey, coinSummary, 5 * 60);
+            await writeCache(this.cacheManager, cacheKey, coinSummary, 5 * 60);
             return coinSummary;
         };
 
-        const fullUnitPrice: string = ((await this.cacheManager.get(cacheKey)) ?? (await findSummary())).price;
+        const fullUnitPrice: string = (
+            (await readCache<CoinSummary>(this.cacheManager, cacheKey)) ?? (await findSummary())
+        ).price;
 
         this.lruCache.set(coinOfficialName, coinOfficialName);
 

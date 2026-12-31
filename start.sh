@@ -27,25 +27,39 @@ else
   echo "Docker is already installed."
 fi
 
-# Check if docker-compose is installed
-if ! [ -x "$(command -v docker-compose)" ]; then
-  echo "docker-compose is not installed."
-  echo "Do you want to install it now? (y/n)"
-  read -r install_docker_compose
-  if [ "$install_docker_compose" = "y" ]; then
-    sudo curl -L "https://github.com/docker/compose/releases/download/1.25.5/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
-    sudo chmod +x /usr/local/bin/docker-compose
-    echo "docker-compose installed successfully."
-  else
-    echo "docker-compose installation cancelled by user. Exiting script."
-    exit 1
-  fi
+# Find Docker Compose: the plugin or the standalone binary
+if docker compose version >/dev/null 2>&1; then
+  COMPOSE=(docker compose)
+elif docker-compose version >/dev/null 2>&1; then
+  COMPOSE=(docker-compose)
 else
-  echo "docker-compose is already installed."
+  echo "Docker Compose is not installed, see https://docs.docker.com/compose/install/. Exiting script."
+  exit 1
 fi
 
-# Define the Docker Compose file
-DOCKER_COMPOSE_FILE="docker-compose.dev.yaml"
+# The Docker Compose file: first argument, DOCKER_COMPOSE_FILE variable or the development file
+DOCKER_COMPOSE_FILE="${1:-${DOCKER_COMPOSE_FILE:-docker-compose.dev.yaml}}"
+if [ ! -f "$DOCKER_COMPOSE_FILE" ]; then
+  echo "$DOCKER_COMPOSE_FILE does not exist. Exiting script."
+  exit 1
+fi
+
+# Another Compose file would recreate the old containers and start a second bot with the same token
+if ! grep -q '^name: gpfy-prod$' "$DOCKER_COMPOSE_FILE" &&
+  [ -n "$(docker ps -aq --filter label=com.docker.compose.project=gpfy-prod)" ]; then
+  echo "The production stack exists on this machine. Run: bash start.sh docker-compose.prod.yaml"
+  exit 1
+fi
+
+# client/data/db8 only exists after a complete migration, see docker/migrate-mongodb.sh
+if [ ! -d client/data/db8 ]; then
+  if [ -d client/data/db ]; then
+    echo "client/data/db holds MongoDB 4.0 data that has not been migrated yet."
+    echo "Stop the old containers and run: bash docker/migrate-mongodb.sh $DOCKER_COMPOSE_FILE"
+    exit 1
+  fi
+  mkdir -p client/data/db8 || exit 1
+fi
 
 # List of container names
 container_names=(bot-database crypto-data-api telegram-client)
@@ -53,7 +67,7 @@ container_names=(bot-database crypto-data-api telegram-client)
 # Function to check if a container is running
 is_container_running() {
   local container_name="$1"
-  if docker-compose -f "$DOCKER_COMPOSE_FILE" ps | grep "$container_name" | grep "Up" >/dev/null; then
+  if "${COMPOSE[@]}" -f "$DOCKER_COMPOSE_FILE" ps | grep "$container_name" | grep "Up" >/dev/null; then
     return 0
   else
     return 1
@@ -75,14 +89,17 @@ if [ ! -f .env ]; then
   echo "Creating .env file..."
   touch .env
 fi
+chmod 600 .env
 # Check if .env file is empty
 if ! grep -q TELEGRAM_BOT_TOKEN .env; then
   echo "Provide your Telegram bot token:"
   read -r token
   # Save to .env file
   echo TELEGRAM_BOT_TOKEN="$token" >>.env
-  echo DB_USER=root >>.env
-  echo DB_PASSWORD=root >>.env
+  if ! grep -q DB_PASSWORD .env; then
+    echo DB_USER=root >>.env
+    echo DB_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" >>.env
+  fi
 else
   echo "Bot token is already configured, do you want update it? (y/n)"
   read -r update_token
@@ -99,10 +116,10 @@ update_container() {
   local container_name="$1"
   if is_container_running "$container_name"; then
     echo "Stopping $container_name container..."
-    docker-compose -f "$DOCKER_COMPOSE_FILE" stop "$container_name"
+    "${COMPOSE[@]}" -f "$DOCKER_COMPOSE_FILE" stop "$container_name"
   fi
   echo "Building and starting $container_name container..."
-  docker-compose -f "$DOCKER_COMPOSE_FILE" --env-file .env up --build -d "$container_name"
+  "${COMPOSE[@]}" -f "$DOCKER_COMPOSE_FILE" --env-file .env up --build -d "$container_name"
   echo "Container $container_name started successfully 🚀"
 }
 
@@ -124,7 +141,7 @@ if [ ${#running_containers[@]} -gt 0 ]; then
   fi
 else
   echo "Starting all containers."
-  docker-compose -f "$DOCKER_COMPOSE_FILE" --env-file .env up -d
+  "${COMPOSE[@]}" -f "$DOCKER_COMPOSE_FILE" --env-file .env up --build -d
   echo "All containers started successfully 🚀"
   exit 0
 fi

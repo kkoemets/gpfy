@@ -1,20 +1,27 @@
-version: "3.3"
 networks:
   docker-network:
     driver: bridge
 services:
   bot-database:
-    image: mongo:4.0.3
+    image: mongo:8.0.40
     restart: always
     networks:
       - docker-network
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
-      - ./client/data/db:/data/db
+      # Must exist: created by docker/migrate-mongodb.sh, or by "mkdir -p client/data/db8" for a new installation.
+      # Otherwise MongoDB 8 would silently start empty next to MongoDB 4.0 data in ./client/data/db.
+      - type: bind
+        source: ./client/data/db8
+        target: /data/db
+        bind:
+          create_host_path: false
     environment:
       MONGO_INITDB_ROOT_USERNAME: $DB_USER
       MONGO_INITDB_ROOT_PASSWORD: $DB_PASSWORD
+    security_opt:
+      - no-new-privileges:true
   crypto-data-api:
     networks:
       - docker-network
@@ -22,45 +29,50 @@ services:
       dockerfile: crypto-data-api.dev.Dockerfile
       context: ./docker
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     volumes:
-      - ./crypto-data/src:/crypto-data/src
-      - ./crypto-data/package.json:/crypto-data/package.json
-      - ./crypto-data/tsconfig.json:/crypto-data/tsconfig.json
-      - ./crypto-data/tsconfig.release.json:/crypto-data/tsconfig.release.json
-      - ./crypto-data/install-puppeteer-extra.sh:/crypto-data-api/install-puppeteer-extra.sh
-      - ./crypto-data-api/nest-cli.json:/crypto-data-api/nest-cli.json
-      - ./crypto-data-api/tsconfig.build.json:/crypto-data-api/tsconfig.build.json
-      - ./crypto-data-api/tsconfig.json:/crypto-data-api/tsconfig.json
-      - ./crypto-data-api/package.json:/crypto-data-api/package.json
-      - ./crypto-data-api/src:/crypto-data-api/src
+      - ./crypto-data/src:/crypto-data/src:ro
+      - ./crypto-data/package.json:/crypto-data/package.json:ro
+      - ./crypto-data/package-lock.json:/crypto-data/package-lock.json:ro
+      - ./crypto-data/tsconfig.json:/crypto-data/tsconfig.json:ro
+      - ./crypto-data/tsconfig.release.json:/crypto-data/tsconfig.release.json:ro
+      - ./crypto-data/install-puppeteer-extra.sh:/crypto-data-api/install-puppeteer-extra.sh:ro
+      - ./crypto-data-api/nest-cli.json:/crypto-data-api/nest-cli.json:ro
+      - ./crypto-data-api/tsconfig.build.json:/crypto-data-api/tsconfig.build.json:ro
+      - ./crypto-data-api/tsconfig.json:/crypto-data-api/tsconfig.json:ro
+      - ./crypto-data-api/package.json:/crypto-data-api/package.json:ro
+      - ./crypto-data-api/package-lock.json:/crypto-data-api/package-lock.json:ro
+      - ./crypto-data-api/src:/crypto-data-api/src:ro
     command: >
       sh -c "set -e && 
       echo 'Installing crypto-data dependencies...' && 
       cd /crypto-data && 
-      npm install && 
+      npm ci && 
       echo 'Building crypto-data...' && 
       npm run build && 
       echo 'Installing crypto-data-api dependencies (linked from ../crypto-data)...' && 
       cd /crypto-data-api && 
-      npm install && 
+      npm ci && 
       echo 'Building crypto-data-api...' && 
       npm run build && 
       echo 'Starting crypto-data-api...' && 
       node dist/main.js"
+    init: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
   telegram-client:
     networks:
       - docker-network
     build:
       dockerfile: telegram-client.dev.Dockerfile
       context: ./docker
-    ports:
-      - "2999:2999"
     volumes:
-      - ./client/src:/telegram-client
-      - ./client/requirements.txt:/telegram-client/requirements.txt
+      - ./client/src:/telegram-client:ro
+      - ./client/requirements.txt:/requirements.txt:ro
     command: >
-      sh -c "cd /telegram-client && pip3 install -r requirements.txt && python3 run_telegram_bot.py"
+      sh -c "cd /telegram-client && pip3 install -r /requirements.txt && python3 run_telegram_bot.py"
     environment:
       - TELEGRAM_BOT_TOKEN=$TELEGRAM_BOT_TOKEN
       - CRYPTO_DATA_API_SERVER_HOST=http://crypto-data-api
@@ -70,4 +82,9 @@ services:
       - DB_USER=$DB_USER
       - DB_PASSWORD=$DB_PASSWORD
     depends_on:
+      - bot-database
       - crypto-data-api
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

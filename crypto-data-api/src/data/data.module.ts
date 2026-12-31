@@ -12,7 +12,7 @@ import { QueryTrimMiddleware } from '../common/query.trim.middleware';
 export class DataModule implements NestModule {
     configure(consumer: MiddlewareConsumer) {
         consumer.apply(QueryTrimMiddleware).forRoutes({
-            path: '*',
+            path: '{*path}',
             method: RequestMethod.ALL,
         });
     }

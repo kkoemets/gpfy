@@ -1,5 +1,6 @@
 import { CoinmarketcapApi, CoinSummary, MarketCapSummary, TrendingCoinData } from './coinmarketcap.api';
 import { createLogger } from '../../../util/log';
+import { CoinNotFoundError } from './coin-not-found.error';
 import fetch from 'node-fetch';
 import { RestClient } from '../rest.client';
 import { parseTrendingTable } from './parse-trending-table';
@@ -140,17 +141,26 @@ const findTrendingCoinsFromApi = async (): Promise<TrendingCoinData[]> => {
     });
 };
 
-const getHtml = async (url: string, coinOfficialName?: string) => {
-    const fullUrl = !coinOfficialName ? `${url}` : `${url}/${coinOfficialName?.toLowerCase()}`;
+const fetchPage = async (url: string) => {
+    log.info(`Fetching data from-${url}`);
 
-    log.info(`Fetching data from-${fullUrl}`);
-
-    return await (
-        await fetch(fullUrl, {
-            headers: { 'User-Agent': 'Mozilla/5.0' },
-        })
-    ).text();
+    return await fetch(url, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+    });
 };
 
-const getCoinHtml = async (coinOfficialName: string): Promise<string> =>
-    await getHtml('https://coinmarketcap.com/currencies', coinOfficialName);
+const getHtml = async (url: string): Promise<string> => await (await fetchPage(url)).text();
+
+const getCoinHtml = async (coinOfficialName: string): Promise<string> => {
+    const response = await fetchPage(
+        `https://coinmarketcap.com/currencies/${encodeURIComponent(coinOfficialName.toLowerCase())}`,
+    );
+    if (response.status === 404) {
+        throw new CoinNotFoundError(coinOfficialName);
+    }
+    if (!response.ok) {
+        throw new Error(`CoinMarketCap coin page failed with status ${response.status}`);
+    }
+
+    return await response.text();
+};

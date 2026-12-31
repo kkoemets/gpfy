@@ -1,0 +1,17 @@
+# Allow list: anything that is not named here (.env, database files, .git) never reaches a build.
+*
+!client/requirements.txt
+!client/src
+!crypto-data/package.json
+!crypto-data/package-lock.json
+!crypto-data/tsconfig.json
+!crypto-data/tsconfig.release.json
+!crypto-data/src
+!crypto-data-api/package.json
+!crypto-data-api/package-lock.json
+!crypto-data-api/nest-cli.json
+!crypto-data-api/tsconfig.json
+!crypto-data-api/tsconfig.build.json
+!crypto-data-api/src
+**/__pycache__
+**/*.png
