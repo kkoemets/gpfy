@@ -31,6 +31,10 @@ class TelegramRequest(BaseRequest):
     def __init__(self):
         self.sent_messages = []
 
+    @property
+    def read_timeout(self):
+        return 5.0
+
     async def initialize(self):
         pass
 
