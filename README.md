@@ -57,15 +57,23 @@ There are two Compose files:
 | File | Use | Code and dependencies |
 | --- | --- | --- |
 | `docker-compose.dev.yaml` | development | mounted from the checkout, installed when a container starts |
-| `docker-compose.prod.yaml` | production | built into the images; no published ports, log size limits, project name `gpfy` |
+| `docker-compose.prod.yaml` | production | built into the images; no published ports, log size limits, project name `gpfy-prod` |
 
 Run in terminal from project root to get started with instructions:
 
 * `bash start.sh` for the development stack
 * `bash start.sh docker-compose.prod.yaml` for the production stack
 
-Or start the production stack directly: `docker compose -f docker-compose.prod.yaml up --build -d`. With the standalone
-binary, use `docker-compose` instead of `docker compose` in all commands.
+Or start the production stack directly. With the Compose plugin, use `docker compose` instead of `docker-compose` in all
+commands:
+
+```bash
+mkdir -p client/data/db8   # new installations only, see section 4 if client/data/db exists
+docker-compose -f docker-compose.prod.yaml up --build -d
+```
+
+MongoDB does not start when `client/data/db8` is missing ("bind source path does not exist"). This is intended: it would
+otherwise start with an empty database next to data that has not been migrated.
 
 The bot token and the database credentials are read from `.env`, which has to stay private: `chmod 600 .env`.
 
@@ -75,32 +83,86 @@ MongoDB 8 cannot open the data files of the MongoDB 4.0 server that older versio
 therefore stores its data in a new directory, `client/data/db8`, and `docker/migrate-mongodb.sh` copies the `bot`
 database into it. A new installation without `client/data/db` does not need this.
 
+The commands assume that the old version ran with the Compose project name `gpfy` and a file that `docker-compose` finds
+on its own. Otherwise add `-f <old compose file>` and use the names that `docker ps -a` shows.
+
 #### 4.1. Requirements
 
-- Free disk space for two more copies of `client/data/db`
-- x86-64: a CPU with AVX (`grep -c avx /proc/cpuinfo`). ARM64: ARMv8.2-A or newer (`grep -c atomics /proc/cpuinfo`)
+- Free disk space for about three times `client/data/db` (temporary copy, new database, backup), plus the images
+- ARM64: ARMv8.2-A or newer, `grep -c atomics /proc/cpuinfo` is not 0. x86-64: AVX, `grep -c avx /proc/cpuinfo` is not 0
 
 #### 4.2. Migrate
 
-1. Stop the old stack with the Compose file that it was started with, so that MongoDB closes its files cleanly:
-   `docker compose -f <old compose file> down -t 60`
-2. Back up the data, for example `sudo tar -czf ~/gpfy-db-backup.tgz -C client/data db`, and restrict the backup:
-   `sudo chmod 600 ~/gpfy-db-backup.tgz`
-3. Run `bash docker/migrate-mongodb.sh docker-compose.prod.yaml` (or with `docker-compose.dev.yaml`)
-4. Start the new stack: `docker compose -f docker-compose.prod.yaml up --build -d`
+1. Prepare while the old version is still running. Note the commit and local changes for a rollback, update and build:
 
-The script mounts the old directory read-only and runs MongoDB 4.0 on a temporary copy. It refuses to run when a
-container still uses either directory, when the old server was not stopped cleanly, or when `client/data/db8` already
-contains data. At the end it compares the number of documents and a hash of their content for every collection. If it
-fails, the old directory is unchanged: move `client/data/db8` away before the next attempt, and do not start the new
-stack in between.
+   ```bash
+   git rev-parse HEAD > ~/gpfy-old-commit
+   git diff > ~/gpfy-local-changes.patch
+   git checkout -- .
+   git pull
+   chmod 600 .env
+   docker-compose -f docker-compose.prod.yaml build
+   ```
+
+2. Note the restart policies of the old containers, then stop the containers without removing them. They hold their
+   installed packages, so a rollback only has to start them again:
+
+   ```bash
+   docker inspect -f 'docker update --restart={{or .HostConfig.RestartPolicy.Name "no"}} {{slice .Name 1}}' \
+     gpfy-bot-database-1 gpfy-crypto-data-api-1 gpfy-telegram-client-1 > ~/gpfy-restore-restart-policies.sh
+   docker-compose stop -t 60
+   docker update --restart=no gpfy-bot-database-1 gpfy-crypto-data-api-1 gpfy-telegram-client-1
+   ```
+
+   Without the last command, Docker would start containers with the policy `always` again after a reboot, next to the new
+   version.
+
+3. Back up the data. The file is only readable by its owner:
+
+   ```bash
+   (umask 077 && sudo tar -czf ~/gpfy-db-backup.tgz -C client/data db)
+   ```
+
+4. Migrate, and continue only after "Migration complete":
+
+   ```bash
+   bash docker/migrate-mongodb.sh docker-compose.prod.yaml
+   ```
+
+5. Start the new version:
+
+   ```bash
+   docker-compose -f docker-compose.prod.yaml up -d
+   ```
+
+Always pass `-f docker-compose.prod.yaml` from now on. **Until the new version has proven itself, do not run
+`docker system prune`, `docker container prune`, `docker network prune`, `git clean` or `docker-compose down` for the old
+project:** they remove what a rollback needs.
+
+The script mounts the old directory read-only and runs MongoDB 4.0 on a temporary copy. It restores into
+`client/data/db8.partial`, compares the documents and index definitions of every collection, and only then renames the
+directory to `client/data/db8`. After an interrupted or failed run, run it again. It refuses to run when a container still
+uses one of the directories, when the old server was not stopped cleanly, or when `client/data/db8` already contains data.
+It warns about databases other than `bot`, which it does not copy.
 
 #### 4.3. Roll back
 
-1. Stop the new stack: `docker compose -f docker-compose.prod.yaml down -t 60`
-2. Check out the previous version and start it with the old Compose file. It uses `client/data/db`, which still has the
-   state from before the migration. Everything that users changed after the migration stays in `client/data/db8` only.
+```bash
+docker-compose -f docker-compose.prod.yaml down -t 60
+git checkout "$(cat ~/gpfy-old-commit)"
+git apply ~/gpfy-local-changes.patch   # only if the file is not empty
+docker start gpfy-bot-database-1 gpfy-crypto-data-api-1 gpfy-telegram-client-1
+sh ~/gpfy-restore-restart-policies.sh
+```
 
-Remove `client/data/db` and the backup when the new version has proven itself.
+The old version uses `client/data/db`, which still has the state from before the migration. Everything that users changed
+after the migration stays in `client/data/db8` only. Do not change the database credentials in `.env` while a rollback is
+still possible. To migrate again after a rollback, move `client/data/db8` away first.
+
+#### 4.4. Clean up
+
+When the new version has proven itself, remove the old containers with
+`docker rm -v gpfy-bot-database-1 gpfy-crypto-data-api-1 gpfy-telegram-client-1`, then `client/data/db` and the files in `~`
+that were created above.
 
 License MIT © 2021-2023 Kristjan Koemets.
