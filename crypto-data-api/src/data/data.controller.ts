@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
 import { DataService } from './data.service';
 
 @Controller()
@@ -13,6 +13,9 @@ export class DataController {
     @Get('/bot/contract/summary')
     async findContractSummary(@Query() query): Promise<{ summaryText: string }> {
         const { coinFullName } = query;
+        if (!coinFullName) {
+            throw new BadRequestException('coinFullName is required');
+        }
         return await this.ds.findContractSummaryByNameApi(coinFullName);
     }
 
