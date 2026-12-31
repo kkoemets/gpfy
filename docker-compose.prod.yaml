@@ -1,0 +1,67 @@
+# Production stack. The images contain the code and all dependencies, and no port is published:
+# the services reach each other over the compose network and the bot polls Telegram.
+name: gpfy
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
+networks:
+  docker-network:
+    driver: bridge
+
+services:
+  bot-database:
+    image: mongo:8.0.40
+    restart: always
+    networks:
+      - docker-network
+    volumes:
+      # MongoDB 8 cannot open the MongoDB 4.0 files in ./client/data/db, see "MongoDB migration" in README.md
+      - ./client/data/db8:/data/db
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: $DB_USER
+      MONGO_INITDB_ROOT_PASSWORD: $DB_PASSWORD
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+  crypto-data-api:
+    image: gpfy-crypto-data-api:prod
+    build:
+      context: .
+      dockerfile: docker/crypto-data-api.Dockerfile
+    restart: unless-stopped
+    init: true
+    networks:
+      - docker-network
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+  telegram-client:
+    image: gpfy-telegram-client:prod
+    build:
+      context: .
+      dockerfile: docker/telegram-client.Dockerfile
+    restart: unless-stopped
+    networks:
+      - docker-network
+    environment:
+      - TELEGRAM_BOT_TOKEN=$TELEGRAM_BOT_TOKEN
+      - CRYPTO_DATA_API_SERVER_HOST=http://crypto-data-api
+      - CRYPTO_DATA_API_SERVER_PORT=3001
+      - DB_HOST=bot-database
+      - DB_PORT=27017
+      - DB_USER=$DB_USER
+      - DB_PASSWORD=$DB_PASSWORD
+    depends_on:
+      - bot-database
+      - crypto-data-api
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
